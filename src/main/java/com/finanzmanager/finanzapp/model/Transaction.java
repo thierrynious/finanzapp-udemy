@@ -64,6 +64,9 @@ public class Transaction {
     @JoinColumn(name = "category_id")
     private Category category;
 
+    @Column(name = "import_fingerprint", length = 64)
+    private String importFingerprint;
+
     public boolean isIncome() {
         return amount >= 0;
     }

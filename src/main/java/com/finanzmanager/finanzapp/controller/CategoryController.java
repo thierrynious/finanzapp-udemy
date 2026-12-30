@@ -77,7 +77,9 @@ public class CategoryController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteCategory(@PathVariable Long id) {
+        System.out.println("DELETE CategoryController erreicht. ID: " + id);
         categoryService.deleteCategory(id);
+        System.out.println("Kategorie erfolgreich gelöscht. ID: " + id);
         return ResponseEntity.noContent().build();
     }
 

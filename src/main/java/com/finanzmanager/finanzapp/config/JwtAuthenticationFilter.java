@@ -43,6 +43,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
+        System.out.println(
+                request.getMethod()
+                        + " "
+                        + request.getServletPath()
+                        + " | Authorization vorhanden: "
+                        + (request.getHeader("Authorization") != null)
+        );
+
         String header = request.getHeader("Authorization");
 
         if (header == null || !header.startsWith("Bearer ")) {
@@ -66,6 +74,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         );
 
                 SecurityContextHolder.getContext().setAuthentication(authToken);
+
+                System.out.println(
+                        "JWT erfolgreich authentifiziert: "
+                                + userDetails.getUsername()
+                );
             }
         } catch (Exception e) {
             SecurityContextHolder.clearContext();

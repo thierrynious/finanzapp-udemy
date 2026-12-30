@@ -117,7 +117,7 @@ class TransactionServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         // when
-        Transaction result = transactionService.save(transaction);
+        Transaction result = transactionService.save(transaction, 1L);
 
         // then
         ArgumentCaptor<Transaction> captor =

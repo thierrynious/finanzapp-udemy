@@ -17,19 +17,19 @@ public interface TransactionRepository
         extends JpaRepository<Transaction, Long> {
 
     @Query("""
-        SELECT t
-        FROM Transaction t
-        LEFT JOIN FETCH t.category
-        WHERE t.user = :user
-          AND (:search IS NULL
-               OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%')))
-          AND (
-                :income IS NULL
-                OR (:income = true AND t.amount >= 0)
-                OR (:income = false AND t.amount < 0)
-              )
-          AND (:categoryId IS NULL OR t.category.id = :categoryId)
-    """)
+                SELECT t
+                FROM Transaction t
+                LEFT JOIN FETCH t.category
+                WHERE t.user = :user
+                  AND (:search IS NULL
+                       OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%')))
+                  AND (
+                        :income IS NULL
+                        OR (:income = true AND t.amount >= 0)
+                        OR (:income = false AND t.amount < 0)
+                      )
+                  AND (:categoryId IS NULL OR t.category.id = :categoryId)
+            """)
     Page<Transaction> findFilteredByUser(
             User user,
             String search,
@@ -44,13 +44,13 @@ public interface TransactionRepository
     );
 
     @Query("""
-        SELECT t
-        FROM Transaction t
-        LEFT JOIN FETCH t.category
-        WHERE t.user = :user
-          AND t.date BETWEEN :startDate AND :endDate
-        ORDER BY t.date DESC, t.id DESC
-    """)
+                SELECT t
+                FROM Transaction t
+                LEFT JOIN FETCH t.category
+                WHERE t.user = :user
+                  AND t.date BETWEEN :startDate AND :endDate
+                ORDER BY t.date DESC, t.id DESC
+            """)
     List<Transaction> findMonthlyTransactions(
             User user,
             LocalDate startDate,
@@ -63,17 +63,27 @@ public interface TransactionRepository
     );
 
     @Query("""
-        SELECT COALESCE(SUM(ABS(t.amount)), 0)
-        FROM Transaction t
-        WHERE t.user = :user
-          AND t.category.id = :categoryId
-          AND t.amount < 0
-          AND t.date BETWEEN :startDate AND :endDate
-    """)
+                SELECT COALESCE(SUM(ABS(t.amount)), 0)
+                FROM Transaction t
+                WHERE t.user = :user
+                  AND t.category.id = :categoryId
+                  AND t.amount < 0
+                  AND t.date BETWEEN :startDate AND :endDate
+            """)
     Double calculateSpentAmount(
             User user,
             Long categoryId,
             LocalDate startDate,
             LocalDate endDate
+    );
+
+    boolean existsByUserAndImportFingerprint(
+            User user,
+            String importFingerprint
+    );
+
+    Optional<Transaction> findByUserAndImportFingerprint(
+            User user,
+            String importFingerprint
     );
 }

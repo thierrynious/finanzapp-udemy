@@ -13,7 +13,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDate;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +37,7 @@ class TransactionControllerTest {
                 .standaloneSetup(transactionController)
                 .build();
     }
+
     @Test
     void shouldCreateTransactionSuccessfully() throws Exception {
 
@@ -48,7 +49,7 @@ class TransactionControllerTest {
         );
         savedTransaction.setId(1L);
 
-        when(transactionService.save(any(Transaction.class)))
+        when(transactionService.save(any(Transaction.class), anyLong()))
                 .thenReturn(savedTransaction);
 
         // when / then
@@ -56,12 +57,12 @@ class TransactionControllerTest {
                         post("/api/transactions")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
-                                    {
-                                      "title": "Miete",
-                                      "amount": 1200.0,
-                                      "date": "2023-10-01"
-                                    }
-                                    """)
+                                        {
+                                          "title": "Miete",
+                                          "amount": 1200.0,
+                                          "date": "2023-10-01"
+                                        }
+                                        """)
                 )
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
@@ -70,6 +71,6 @@ class TransactionControllerTest {
                 .andExpect(jsonPath("$.date").value("2023-10-01"));
 
         verify(transactionService)
-                .save(any(Transaction.class));
+                .save(any(Transaction.class), eq(1L));
     }
 }

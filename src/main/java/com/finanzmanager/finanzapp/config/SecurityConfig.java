@@ -22,88 +22,61 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(
-            JwtAuthenticationFilter jwtAuthenticationFilter
-    ) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http
-    ) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
-        http
-                .cors(cors -> {
+        http.cors(cors -> {
                 })
 
                 .csrf(csrf -> csrf.disable())
 
                 // Avec JWT, aucune session serveur n’est conservée.
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
-                        )
-                )
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
                 .authorizeHttpRequests(auth -> auth
 
                         // Requêtes CORS préliminaires
-                        .requestMatchers(HttpMethod.OPTIONS, "/**")
-                        .permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         // Inscription
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/users"
-                        )
-                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/users").permitAll()
 
                         // Connexion
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/auth/login"
-                        )
-                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
 
                         // Console H2 en développement
-                        .requestMatchers("/h2-console/**")
-                        .permitAll()
+                        .requestMatchers("/h2-console/**").permitAll()
 
                         // Documentation API, si elle est activée
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        // PDF-Endpunkte für die lokale Entwicklung freigeben
+                        .requestMatchers(HttpMethod.POST, "/api/upload/pdf/test", "/api/upload/pdf/parse").permitAll()
+                        // TODO: Nur für lokale Entwicklung
                         .requestMatchers(
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/v3/api-docs/**"
-                        )
-                        .permitAll()
-
-                        // Endpoints protégés
-                        .requestMatchers(
-                                "/api/categories/**",
-                                "/api/transactions/**",
-                                "/api/upload/**",
-                                "/api/budgets/**",
-                                "/api/recurring-expenses/**",
-                                "/api/reports/**",
-                                "/api/bank-accounts/**"
+                                HttpMethod.POST,
+                                "/api/upload/pdf/import",
+                                "/api/upload/pdf/reclassify/preview",
+                                "/api/upload/pdf/reclassify/apply"
                         )
                         .authenticated()
+                        // Endpoints protégés
+                        .requestMatchers("/api/categories/**",
+                                "/api/transactions/**", "/api/upload/**",
+                                "/api/budgets/**", "/api/recurring-expenses/**",
+                                "/api/reports/**",
+                                "/api/bank-accounts/**").authenticated()
 
                         // Toute autre route nécessite également un JWT
-                        .anyRequest()
-                        .authenticated()
-                )
+                        .anyRequest().authenticated())
 
                 // Nécessaire pour afficher H2 dans une frame
-                .headers(headers ->
-                        headers.frameOptions(frame -> frame.disable())
-                )
+                .headers(headers -> headers.frameOptions(frame -> frame.disable()))
 
-                .addFilterBefore(
-                        jwtAuthenticationFilter,
-                        UsernamePasswordAuthenticationFilter.class
-                )
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 
                 .httpBasic(httpBasic -> httpBasic.disable());
 
@@ -114,31 +87,17 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
 
-        config.setAllowedOrigins(
-                List.of("http://localhost:5173")
-        );
+        config.setAllowedOrigins(List.of("http://localhost:5173"));
 
-        config.setAllowedMethods(
-                List.of(
-                        "GET",
-                        "POST",
-                        "PUT",
-                        "DELETE",
-                        "PATCH",
-                        "OPTIONS"
-                )
-        );
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
 
         config.setAllowedHeaders(List.of("*"));
 
-        config.setExposedHeaders(
-                List.of("Authorization", "Location")
-        );
+        config.setExposedHeaders(List.of("Authorization", "Location"));
 
         config.setAllowCredentials(true);
 
-        UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 
         source.registerCorsConfiguration("/**", config);
 
@@ -151,9 +110,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration config
-    ) throws Exception {
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
     }
 }

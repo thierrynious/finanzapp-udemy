@@ -1,6 +1,9 @@
 package com.finanzmanager.finanzapp.service;
 
 import com.finanzmanager.finanzapp.dto.BankStatementImportResult;
+import com.finanzmanager.finanzapp.dto.CategoryReclassificationDTO;
+import com.finanzmanager.finanzapp.dto.CategoryReclassificationResult;
+import com.finanzmanager.finanzapp.dto.ParsedBankTransaction;
 import com.finanzmanager.finanzapp.model.Category;
 import com.finanzmanager.finanzapp.model.Transaction;
 import com.finanzmanager.finanzapp.model.User;
@@ -15,7 +18,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
+import java.util.*;
 
 @Service
 public class BankStatementUploadService {
@@ -23,15 +26,21 @@ public class BankStatementUploadService {
     private final TransactionRepository transactionRepository;
     private final CurrentUserService currentUserService;
     private final CategoryService categoryService;
+    private final PdfImportService pdfImportService;
+    private final TransactionFingerprintService fingerprintService;
 
     public BankStatementUploadService(
             TransactionRepository transactionRepository,
             CurrentUserService currentUserService,
-            CategoryService categoryService
+            CategoryService categoryService,
+            PdfImportService pdfImportService,
+            TransactionFingerprintService fingerprintService
     ) {
         this.transactionRepository = transactionRepository;
         this.currentUserService = currentUserService;
         this.categoryService = categoryService;
+        this.pdfImportService = pdfImportService;
+        this.fingerprintService = fingerprintService;
     }
 
     @Transactional
@@ -154,6 +163,215 @@ public class BankStatementUploadService {
         return new BankStatementImportResult(totalParsed, imported, duplicates);
     }
 
+    @Transactional
+    public BankStatementImportResult importPdf(
+            MultipartFile file,
+            User currentUser
+    ) {
+
+        List<ParsedBankTransaction> parsedTransactions =
+                pdfImportService.parsePdf(file);
+
+        Map<String, Integer> occurrences = new HashMap<>();
+
+        int totalParsed = parsedTransactions.size();
+        int imported = 0;
+        int duplicates = 0;
+
+        for (ParsedBankTransaction parsed : parsedTransactions) {
+
+            String fingerprint = createImportFingerprint(
+                    parsed,
+                    occurrences
+            );
+
+            boolean exists = transactionRepository
+                    .existsByUserAndImportFingerprint(
+                            currentUser,
+                            fingerprint
+                    );
+
+            if (exists) {
+                duplicates++;
+                continue;
+            }
+
+            String title = parsed.getTitle();
+
+            if (title == null || title.isBlank()) {
+                title = "Importierte Transaktion";
+            }
+
+            String textForCategory = (
+                    title + " "
+                            + parsed.getDescription() + " "
+                            + parsed.getBookingType()
+            ).toLowerCase(Locale.ROOT);
+
+            Category category = categoryService.detectCategory(
+                    textForCategory,
+                    parsed.getAmount(),
+                    currentUser
+            );
+
+            Transaction transaction = new Transaction();
+
+            transaction.setTitle(title);
+            transaction.setAmount(parsed.getAmount());
+            transaction.setDate(parsed.getDate());
+            transaction.setUser(currentUser);
+            transaction.setCategory(category);
+            transaction.setImportFingerprint(fingerprint);
+
+            transactionRepository.save(transaction);
+
+            imported++;
+        }
+
+        return new BankStatementImportResult(
+                totalParsed,
+                imported,
+                duplicates
+        );
+    }
+
+    public List<CategoryReclassificationDTO> previewReclassification(
+            MultipartFile file,
+            User currentUser
+    ) {
+        List<ParsedBankTransaction> parsedTransactions =
+                pdfImportService.parsePdf(file);
+
+        Map<String, Integer> occurrences = new HashMap<>();
+
+        List<CategoryReclassificationDTO> result = new ArrayList<>();
+
+        for (ParsedBankTransaction parsed : parsedTransactions) {
+
+            String fingerprint = createImportFingerprint(
+                    parsed,
+                    occurrences
+            );
+
+            Transaction transaction = transactionRepository
+                    .findByUserAndImportFingerprint(
+                            currentUser,
+                            fingerprint
+                    )
+                    .orElse(null);
+
+            if (transaction == null) {
+                continue;
+            }
+
+            String textForCategory = (
+                    parsed.getTitle() + " "
+                            + parsed.getDescription() + " "
+                            + parsed.getBookingType()
+            ).toLowerCase(Locale.ROOT);
+
+            String newCategory = categoryService.detectCategoryName(
+                    textForCategory,
+                    parsed.getAmount()
+            );
+
+            String oldCategory = transaction.getCategory() != null
+                    ? transaction.getCategory().getName()
+                    : null;
+
+            boolean changed = !Objects.equals(
+                    oldCategory,
+                    newCategory
+            );
+
+            result.add(new CategoryReclassificationDTO(
+                    transaction.getId(),
+                    transaction.getDate(),
+                    transaction.getTitle(),
+                    transaction.getAmount(),
+                    oldCategory,
+                    newCategory,
+                    changed
+            ));
+        }
+
+        return result;
+    }
+
+    @Transactional
+    public CategoryReclassificationResult applyReclassification(
+            MultipartFile file,
+            User currentUser
+    ) {
+        List<ParsedBankTransaction> parsedTransactions =
+                pdfImportService.parsePdf(file);
+
+        Map<String, Integer> occurrences = new HashMap<>();
+
+        int totalParsed = parsedTransactions.size();
+        int matched = 0;
+        int updated = 0;
+        int unchanged = 0;
+        int notFound = 0;
+
+        for (ParsedBankTransaction parsed : parsedTransactions) {
+
+            String fingerprint = createImportFingerprint(
+                    parsed,
+                    occurrences
+            );
+
+            Transaction transaction = transactionRepository
+                    .findByUserAndImportFingerprint(
+                            currentUser,
+                            fingerprint
+                    )
+                    .orElse(null);
+
+            if (transaction == null) {
+                notFound++;
+                continue;
+            }
+
+            matched++;
+
+            String textForCategory = (
+                    parsed.getTitle() + " "
+                            + parsed.getDescription() + " "
+                            + parsed.getBookingType()
+            ).toLowerCase(Locale.ROOT);
+
+            Category newCategory = categoryService.detectCategory(
+                    textForCategory,
+                    parsed.getAmount(),
+                    currentUser
+            );
+
+            Category oldCategory = transaction.getCategory();
+
+            if (oldCategory != null
+                    && oldCategory.getId().equals(newCategory.getId())) {
+
+                unchanged++;
+                continue;
+            }
+
+            transaction.setCategory(newCategory);
+
+            transactionRepository.save(transaction);
+
+            updated++;
+        }
+
+        return new CategoryReclassificationResult(
+                totalParsed,
+                matched,
+                updated,
+                unchanged,
+                notFound
+        );
+    }
+
     private int findIndex(String[] headers, String target) {
         for (int i = 0; i < headers.length; i++) {
             if (headers[i].trim().equalsIgnoreCase(target)) {
@@ -179,4 +397,27 @@ public class BankStatementUploadService {
 
         throw new IllegalArgumentException("Ungültiges Datum: " + raw);
     }
+
+    private String createImportFingerprint(
+            ParsedBankTransaction transaction,
+            Map<String, Integer> occurrences
+    ) {
+
+        String baseFingerprint =
+                fingerprintService.generateFingerprint(
+                        transaction, 0
+                );
+
+        int occurrence = occurrences.merge(
+                baseFingerprint,
+                1,
+                Integer::sum
+        );
+
+        return fingerprintService.generateFingerprint(
+                transaction,
+                occurrence
+        );
+    }
+
 }

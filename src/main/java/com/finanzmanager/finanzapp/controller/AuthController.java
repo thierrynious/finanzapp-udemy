@@ -32,13 +32,19 @@ public class AuthController {
         String email = request.getEmail().trim().toLowerCase();
 
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(email, request.getPassword())
+                new UsernamePasswordAuthenticationToken(
+                        email,
+                        request.getPassword()
+                )
         );
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User introuvable"));
 
         String token = jwtService.generateToken(email);
+
+        // Nur temporär für lokale Tests
+        System.out.println("JWT Token: " + token);
 
         return new AuthResponse(
                 token,
